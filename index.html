@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Technical Design: Scan Sys Integration</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Chosen Palette: Warm Neutrals -->
+    <!-- Application Structure Plan: The application is structured as an interactive API documentation page. It uses a fixed sidebar for navigation and a main content area for detailed information. This structure was chosen because the source material is a technical specification, and this layout is the industry standard for presenting such information, making it intuitive for developers. Users can quickly jump to any section (Overview, Authentication, Endpoints) via the sidebar, and an IntersectionObserver highlights the current section, improving user orientation. Interactive "copy" buttons for code blocks enhance usability. -->
+    <!-- Visualization & Content Choices: Report Info: API endpoint specifications. -> Goal: Inform & Organize. -> Presentation Method: Styled text blocks, code snippets, and HTML tables. -> Interaction: Smooth-scrolling navigation, active section highlighting via IntersectionObserver, and copy-to-clipboard buttons for code blocks. -> Justification: This approach transforms a static document into a dynamic, easy-to-use reference tool, which is the most effective way to "visualize" technical specifications. -> Library/Method: Vanilla JS for interactions, Tailwind CSS for styling. -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #FDFBF8;
+            color: #374151;
+        }
+        .code-block {
+            background-color: #1E293B;
+            color: #E2E8F0;
+            border-radius: 0.5rem;
+            padding: 1rem;
+            position: relative;
+        }
+        .copy-btn {
+            position: absolute;
+            top: 0.75rem;
+            right: 0.75rem;
+            background-color: #4B5563;
+            color: #F9FAFB;
+            border: none;
+            padding: 0.25rem 0.75rem;
+            border-radius: 0.375rem;
+            font-size: 0.75rem;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+        .copy-btn:hover {
+            background-color: #6B7280;
+        }
+        .nav-link.active {
+            background-color: #E0E7FF;
+            color: #312E81;
+            font-weight: 600;
+        }
+        .http-method {
+            padding: 0.125rem 0.5rem;
+            border-radius: 9999px;
+            font-size: 0.875rem;
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+        .http-get { background-color: #D1FAE5; color: #065F46; }
+        .http-post { background-color: #DBEAFE; color: #1E40AF; }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 1rem;
+            margin-bottom: 1rem;
+        }
+        th, td {
+            text-align: left;
+            padding: 0.75rem 1rem;
+            border: 1px solid #E5E7EB;
+        }
+        th {
+            background-color: #F3F4F6;
+            font-weight: 600;
+        }
+        tr:nth-child(even) {
+            background-color: #F9FAFB;
+        }
+        .editable-cell {
+            background-color: #FFFBEB;
+            font-style: italic;
+            color: #92400E;
+            outline-color: #F59E0B;
+        }
+        .data-drive-input {
+            width: 100%;
+            border: 1px solid #FBBF24;
+            background-color: #FFFBEB;
+            padding: 0.25rem 0.5rem;
+            border-radius: 0.25rem;
+            color: #92400E;
+            font-style: italic;
+        }
+    </style>
+</head>
+
+<body class="antialiased">
+
+    <div class="max-w-screen-xl mx-auto px-4 sm:px-6 lg:px-8">
+        <header class="py-8 text-center">
+            <h1 class="text-4xl font-bold tracking-tight text-gray-800">Technical Design Document</h1>
+            <p class="mt-2 text-lg text-gray-600">Scan Sys ImageCapture Integration (Ticket: CHN24 0298)</p>
+        </header>
+
+        <div class="lg:flex lg:space-x-8">
+            <aside class="lg:w-1/4 xl:w-1/5">
+                <nav id="navigation" class="sticky top-8 space-y-2">
+                    <h3 class="px-3 text-sm font-semibold text-gray-500 uppercase tracking-wider">Menu</h3>
+                    <a href="#overview" class="nav-link block px-3 py-2 rounded-md text-gray-700 hover:bg-gray-200">1. Overview</a>
+                    <a href="#authentication" class="nav-link block px-3 py-2 rounded-md text-gray-700 hover:bg-gray-200">2. Authentication</a>
+                    <a href="#general-standards" class="nav-link block px-3 py-2 rounded-md text-gray-700 hover:bg-gray-200">3. General Standards</a>
+                    <div>
+                        <h3 class="px-3 mt-4 text-sm font-semibold text-gray-500 uppercase tracking-wider">Endpoints</h3>
+                        <a href="#get-creditors" class="nav-link block px-3 py-2 rounded-md text-gray-700 hover:bg-gray-200">4.1 Get Creditors</a>
+                        <a href="#get-shipments" class="nav-link block px-3 py-2 rounded-md text-gray-700 hover:bg-gray-200">4.2 Get Shipments</a>
+                        <a href="#post-invoice" class="nav-link block px-3 py-2 rounded-md text-gray-700 hover:bg-gray-200">4.3 Post Invoice</a>
+                    </div>
+                    <a href="#sources" class="nav-link block px-3 py-2 rounded-md text-gray-700 hover:bg-gray-200">5. Information Sources</a>
+                     <div class="pt-4 mt-4 border-t border-gray-200">
+                        <h3 class="px-3 mb-2 text-sm font-semibold text-gray-500 uppercase tracking-wider">Data Actions</h3>
+                        <div class="px-3 space-y-2">
+                            <button id="download-json-btn" class="w-full text-sm bg-blue-500 hover:bg-blue-600 text-white font-semibold py-2 px-4 rounded-lg transition-colors">Download JSON</button>
+                            <label for="import-json-input" class="w-full cursor-pointer text-sm bg-gray-500 hover:bg-gray-600 text-white font-semibold py-2 px-4 rounded-lg transition-colors text-center block">Import JSON</label>
+                            <input type="file" id="import-json-input" class="hidden" accept=".json">
+                        </div>
+                    </div>
+                </nav>
+            </aside>
+
+            <main class="flex-1 mt-8 lg:mt-0">
+                <div class="space-y-12">
+                    <section id="overview">
+                        <h2 class="text-2xl font-bold text-gray-900">1. Overview</h2>
+                        <p class="mt-4 text-gray-600 leading-relaxed">
+                            This document outlines the technical design for the creation of three RESTful endpoints on the Oracle APEX platform. The objective is to enable integration with the third-party software Scan Sys ImageCapture for the automated processing of creditor invoices for KLG Europe. The implementation will follow the "Partner WebService specificatie v7" provided by Scan Sys and will be integrated into the existing web service architecture, namely the `CUSTOMS.B2B` package.
+                        </p>
+                        <div class="mt-4 p-4 bg-blue-50 border-l-4 border-blue-400">
+                             <h4 class="font-semibold text-blue-800">Workflow Summary</h4>
+                            <ol class="mt-2 list-decimal list-inside text-blue-700 space-y-1">
+                                <li>ImageCapture retrieves creditor data from Fiton to identify the invoice's creditor.</li>
+                                <li>ImageCapture retrieves a list of open shipments/bookings for the identified creditor.</li>
+                                <li>After user validation, ImageCapture sends the finalized invoice data to be created as an inbound entry in Fiton.</li>
+                            </ol>
+                        </div>
+                    </section>
+
+                    <section id="authentication">
+                        <h2 class="text-2xl font-bold text-gray-900">2. Authentication</h2>
+                        <p class="mt-4 text-gray-600 leading-relaxed">
+                            Authentication will be handled via a static API key, aligning with the existing method for RESTful services in the `b2b` package.
+                        </p>
+                        <ul class="mt-4 space-y-2 text-gray-600">
+                            <li><strong>Mechanism:</strong> API Key-based Authentication.</li>
+                            <li><strong>HTTP Header:</strong> <code class="bg-gray-200 px-2 py-1 rounded text-sm font-mono text-pink-600">X-API-KEY</code></li>
+                        </ul>
+                         <div class="mt-4 p-4 bg-green-50 border-l-4 border-green-400">
+                             <h4 class="font-semibold text-green-800">Implementation Steps</h4>
+                            <ol class="mt-2 list-decimal list-inside text-green-700 space-y-1">
+                                <li>A new record will be created in the `CUSTOMS.WS_SETUP` table for the user `WS_SCANSYS`.</li>
+                                <li>The `WS_TYPE` field will be set to `'REST'`.</li>
+                                <li>A unique and secure key (UUID/GUID) will be generated and stored in the `X_API_KEY_VALUE` column.</li>
+                                <li>The `b2b` package (specifically the `is_webservice_user` function that accepts `i_x_api_key_value`) will be used to validate the key on every call.</li>
+                                <li>A new permission flag (e.g., `mod_scansys_integration = 'Y'`) will be created in the `customs.user_settings` table to authorize the `WS_SCANSYS` user's access to these new endpoints.</li>
+                            </ol>
+                        </div>
+                    </section>
+
+                    <section id="general-standards">
+                        <h2 class="text-2xl font-bold text-gray-900">3. General Standards</h2>
+                        <ul class="mt-4 space-y-3 text-gray-600">
+                           <li><strong>Data Format:</strong> All requests and responses will use the <code class="bg-gray-200 px-2 py-1 rounded text-sm font-mono text-pink-600">application/json</code> format.</li>
+                           <li><strong>Base Endpoint:</strong> <code class="bg-gray-200 px-2 py-1 rounded text-sm font-mono text-pink-600">https://[your_apex_instance]/ords/[schema]/scansys/</code></li>
+                           <li>
+                                <strong>Error Handling:</strong> HTTP status codes will be used to indicate the outcome of the operation, as per the Scan Sys specification. A JSON payload with an error message will be returned for `4xx` and `500` status codes.
+                               <div class="mt-2 code-block">
+                                    <button class="copy-btn">Copy</button>
+                                    <pre><code>{
+  "error": "Detailed description of the error."
+}</code></pre>
+                                </div>
+                           </li>
+                        </ul>
+                    </section>
+                    
+                    <section id="get-creditors">
+                        <div class="flex items-center space-x-3">
+                           <span class="http-method http-get">GET</span>
+                           <h2 class="text-2xl font-bold text-gray-900">4.1 Get Creditor Data</h2>
+                        </div>
+                         <p class="mt-2 text-gray-600">Allows ImageCapture to search for and retrieve a list of creditors based on IBAN, VAT number, or the last sync date.</p>
+                         <h4 class="mt-6 font-semibold text-gray-800">Endpoint</h4>
+                         <p class="mt-1 font-mono text-sm bg-gray-100 p-2 rounded">/scansys/creditors</p>
+                         <h4 class="mt-6 font-semibold text-gray-800">Query Parameters</h4>
+                         <ul class="mt-2 list-disc list-inside text-gray-600">
+                             <li><code class="font-mono text-sm">iban</code> (string, optional): Filters creditors by IBAN.</li>
+                             <li><code class="font-mono text-sm">vat</code> (string, optional): Filters creditors by VAT number.</li>
+                             <li><code class="font-mono text-sm">last_sync_date</code> (string, optional): Returns only creditors created or modified since the provided date. Format `YYYY-MM-DD"T"HH24:MI:SS`.</li>
+                         </ul>
+                         <h4 class="mt-6 font-semibold text-gray-800">Success Response Payload (200 OK)</h4>
+                         <div class="mt-2 code-block">
+                            <button class="copy-btn">Copy</button>
+                            <pre><code>[
+  {
+    "id": "FITON_CRD_10234",
+    "name": "Example Creditor Name BV",
+    "vat_number": "NL123456789B01",
+    "iban": "NL99BANK0123456789",
+    "payment_term": "30 days",
+    "address": "Example Street, 123",
+    "postal_code": "1234 AB",
+    "city": "Rotterdam",
+    "country_code": "NL"
+  }
+]</code></pre>
+                        </div>
+                        <h4 class="mt-6 font-semibold text-gray-800">Data Mapping</h4>
+                        <div class="text-sm text-gray-500 mb-2">
+                            <label for="creditors-data-drive" class="font-medium">Primary Data-drive Table:</label>
+                            <input type="text" id="creditors-data-drive" class="data-drive-input" placeholder="Enter primary table...">
+                        </div>
+                        <table data-table-id="creditors">
+                            <thead>
+                                <tr><th>Attribute Name</th><th>Data Source (Table.Column)</th><th>Relationship / Logic</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr><td>id</td><td class="editable-cell" contenteditable="true"></td><td class="editable-cell" contenteditable="true"></td></tr>
+                                <tr><td>name</td><td class="editable-cell" contenteditable="true"></td><td class="editable-cell" contenteditable="true"></td></tr>
+                                <tr><td>vat_number</td><td class="editable-cell" contenteditable="true"></td><td class="editable-cell" contenteditable="true"></td></tr>
+                                <tr><td>iban</td><td class="editable-cell" contenteditable="true"></td><td class="editable-cell" contenteditable="true"></td></tr>
+                                <tr><td>payment_term</td><td class="editable-cell" contenteditable="true"></td><td class="editable-cell" contenteditable="true"></td></tr>
+                                <tr><td>address</td><td class="editable-cell" contenteditable="true"></td><td class="editable-cell" contenteditable="true"></td></tr>
+                                <tr><td>postal_code</td><td class="editable-cell" contenteditable="true"></td><td class="editable-cell" contenteditable="true"></td></tr>
+                                <tr><td>city</td><td class="editable-cell" contenteditable="true"></td><td class="editable-cell" contenteditable="true"></td></tr>
+                                <tr><td>country_code</td><td class="editable-cell" contenteditable="true"></td><td class="editable-cell" contenteditable="true"></td></tr>
+                            </tbody>
+                        </table>
+                    </section>
+
+                    <section id="get-shipments">
+                        <div class="flex items-center space-x-3">
+                           <span class="http-method http-get">GET</span>
+                           <h2 class="text-2xl font-bold text-gray-900">4.2 Get Open Shipments/Bookings</h2>
+                        </div>
+                         <p class="mt-2 text-gray-600">Retrieves all financially open bookings/shipments for a specific creditor.</p>
+                         <h4 class="mt-6 font-semibold text-gray-800">Endpoint</h4>
+                         <p class="mt-1 font-mono text-sm bg-gray-100 p-2 rounded">/scansys/shipments</p>
+                         <h4 class="mt-6 font-semibold text-gray-800">Query Parameters</h4>
+                         <ul class="mt-2 list-disc list-inside text-gray-600">
+                             <li><code class="font-mono text-sm">creditorId</code> (string, <strong>required</strong>): The unique ID of the creditor obtained from the previous call.</li>
+                             <li><code class="font-mono text-sm">last_sync_date</code> (string, optional): Returns only shipments created or modified since the provided date. Format `YYYY-MM-DD"T"HH24:MI:SS`.</li>
+                         </ul>
+                         <h4 class="mt-6 font-semibold text-gray-800">Success Response Payload (200 OK)</h4>
+                         <div class="mt-2 code-block">
+                            <button class="copy-btn">Copy</button>
+                            <pre><code>[
+  {
+    "sequence_number": "SHIP_SEQ_5501",
+    "reference": "REF-SHIPMENT-123",
+    "description": "Freight Transport Rotterdam-Venlo",
+    "amount": 250.75,
+    "currency": "EUR",
+    "date": "2025-09-15"
+  },
+  {
+    "sequence_number": "SHIP_SEQ_5502",
+    "reference": "REF-SHIPMENT-456",
+    "description": "Storage Costs September",
+    "amount": 150.00,
+    "currency": "EUR",
+    "date": "2025-09-16"
+  }
+]</code></pre>
+                        </div>
+                         <h4 class="mt-6 font-semibold text-gray-800">Data Mapping</h4>
+                         <div class="text-sm text-gray-500 mb-2">
+                             <label for="shipments-data-drive" class="font-medium">Primary Data-drive Table:</label>
+                             <input type="text" id="shipments-data-drive" class="data-drive-input" placeholder="Enter primary table...">
+                         </div>
+                         <table data-table-id="shipments">
+                            <thead>
+                                <tr><th>Attribute Name</th><th>Data Source (Table.Column)</th><th>Relationship / Logic</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr><td>sequence_number</td><td class="editable-cell" contenteditable="true"></td><td class="editable-cell" contenteditable="true"></td></tr>
+                                <tr><td>reference</td><td class="editable-cell" contenteditable="true"></td><td class="editable-cell" contenteditable="true"></td></tr>
+                                <tr><td>description</td><td class="editable-cell" contenteditable="true"></td><td class="editable-cell" contenteditable="true"></td></tr>
+                                <tr><td>amount</td><td class="editable-cell" contenteditable="true"></td><td class="editable-cell" contenteditable="true"></td></tr>
+                                <tr><td>currency</td><td class="editable-cell" contenteditable="true"></td><td class="editable-cell" contenteditable="true"></td></tr>
+                                <tr><td>date</td><td class="editable-cell" contenteditable="true"></td><td class="editable-cell" contenteditable="true"></td></tr>
+                            </tbody>
+                        </table>
+                    </section>
+                    
+                    <section id="post-invoice">
+                        <div class="flex items-center space-x-3">
+                           <span class="http-method http-post">POST</span>
+                           <h2 class="text-2xl font-bold text-gray-900">4.3 Post Inbound Invoice</h2>
+                        </div>
+                         <p class="mt-2 text-gray-600">Creates a new inbound invoice entry in the Fiton system based on the data validated in ImageCapture.</p>
+                         <h4 class="mt-6 font-semibold text-gray-800">Endpoint</h4>
+                         <p class="mt-1 font-mono text-sm bg-gray-100 p-2 rounded">/scansys/invoices</p>
+                         <h4 class="mt-6 font-semibold text-gray-800">Request Payload (Body)</h4>
+                         <div class="mt-2 code-block">
+                            <button class="copy-btn">Copy</button>
+                            <pre><code>{
+  "creditor_id": "FITON_CRD_10234",
+  "invoice_number": "INVOICE-2025-987",
+  "invoice_date": "2025-09-17",
+  "due_date": "2025-10-17",
+  "total_amount": 400.75,
+  "vat_amount": 84.16,
+  "currency": "EUR",
+  "description": "Invoice regarding September shipments",
+  "invoice_lines": [
+    {
+      "shipment_sequence_number": "SHIP_SEQ_5501",
+      "amount": 250.75,
+      "vat_code": "21"
+    },
+    {
+      "shipment_sequence_number": "SHIP_SEQ_5502",
+      "amount": 150.00,
+      "vat_code": "21"
+    }
+  ],
+  "attachments": [
+    {
+      "filename": "scanned_klg_invoice.pdf",
+      "content_base64": "[base64_encoded_content_of_pdf]"
+    }
+  ]
+}</code></pre>
+                        </div>
+                         <h4 class="mt-6 font-semibold text-gray-800">Success Response Payload (201 Created)</h4>
+                         <div class="mt-2 code-block">
+                            <button class="copy-btn">Copy</button>
+                            <pre><code>{
+  "status": "success",
+  "message": "Invoice posted successfully.",
+  "invoice_id_fiton": "FITON-INV-554433"
+}</code></pre>
+                        </div>
+                        <h4 class="mt-6 font-semibold text-gray-800">Data Mapping</h4>
+                        <div class="text-sm text-gray-500 mb-2">
+                            <label for="invoices-data-drive" class="font-medium">Primary Data-drive Table:</label>
+                            <input type="text" id="invoices-data-drive" class="data-drive-input" placeholder="Enter primary table...">
+                        </div>
+                        <table data-table-id="invoices">
+                           <thead>
+                               <tr><th>Attribute Name</th><th>Data Source (Table.Column)</th><th>Relationship / Logic</th></tr>
+                           </thead>
+                           <tbody>
+                               <tr><td>status</td><td class="editable-cell" contenteditable="true">(Hardcoded value)</td><td class="editable-cell" contenteditable="true">Returns 'success' upon successful transaction commit.</td></tr>
+                               <tr><td>message</td><td class="editable-cell" contenteditable="true">(Hardcoded value)</td><td class="editable-cell" contenteditable="true">Returns a confirmation message.</td></tr>
+                               <tr><td>invoice_id_fiton</td><td class="editable-cell" contenteditable="true"></td><td class="editable-cell" contenteditable="true">The primary key or unique identifier of the newly created record.</td></tr>
+                           </tbody>
+                       </table>
+                    </section>
+
+                   
+                </div>
+            </main>
+        </div>
+        <footer class="text-center py-8 mt-12 text-gray-500 text-sm">
+            <p>Generated on September 17, 2025</p>
+        </footer>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const STORAGE_KEY = 'scanSysMappingData';
+
+            const sections = document.querySelectorAll('main section');
+            const navLinks = document.querySelectorAll('#navigation .nav-link');
+
+            const observer = new IntersectionObserver((entries) => {
+                entries.forEach(entry => {
+                    if (entry.isIntersecting) {
+                        navLinks.forEach(link => {
+                            link.classList.remove('active');
+                            if (link.getAttribute('href').substring(1) === entry.target.id) {
+                                link.classList.add('active');
+                            }
+                        });
+                    }
+                });
+            }, { rootMargin: '-50% 0px -50% 0px', threshold: 0 });
+
+            sections.forEach(section => { observer.observe(section); });
+            
+            document.querySelectorAll('.copy-btn').forEach(button => {
+                button.addEventListener('click', () => {
+                    const code = button.nextElementSibling.querySelector('code').innerText;
+                    const el = document.createElement('textarea');
+                    el.value = code;
+                    document.body.appendChild(el);
+                    el.select();
+                    try {
+                        document.execCommand('copy');
+                        button.textContent = 'Copied!';
+                        setTimeout(() => { button.textContent = 'Copy'; }, 2000);
+                    } catch (err) {
+                        console.error('Fallback: Oops, unable to copy', err);
+                    }
+                    document.body.removeChild(el);
+                });
+            });
+
+            const saveData = () => {
+                const data = {
+                    creditors: {
+                        dataDriveTable: document.getElementById('creditors-data-drive').value,
+                        rows: []
+                    },
+                    shipments: {
+                        dataDriveTable: document.getElementById('shipments-data-drive').value,
+                        rows: []
+                    },
+                    invoices: {
+                        dataDriveTable: document.getElementById('invoices-data-drive').value,
+                        rows: []
+                    }
+                };
+
+                document.querySelectorAll('table[data-table-id]').forEach(table => {
+                    const tableId = table.dataset.tableId;
+                    table.querySelectorAll('tbody tr').forEach(row => {
+                        const cells = row.querySelectorAll('td');
+                        data[tableId].rows.push({
+                            attribute: cells[0].innerText,
+                            source: cells[1].innerText,
+                            logic: cells[2].innerText
+                        });
+                    });
+                });
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+                 console.log('Data saved to localStorage.');
+            };
+
+            const loadData = (data) => {
+                if (!data) return;
+
+                document.getElementById('creditors-data-drive').value = data.creditors?.dataDriveTable || '';
+                document.getElementById('shipments-data-drive').value = data.shipments?.dataDriveTable || '';
+                document.getElementById('invoices-data-drive').value = data.invoices?.dataDriveTable || '';
+
+                document.querySelectorAll('table[data-table-id]').forEach(table => {
+                    const tableId = table.dataset.tableId;
+                    if (data[tableId]?.rows) {
+                        table.querySelectorAll('tbody tr').forEach((row, index) => {
+                            const rowData = data[tableId].rows[index];
+                            if (rowData) {
+                                const cells = row.querySelectorAll('td');
+                                cells[1].innerText = rowData.source || '';
+                                cells[2].innerText = rowData.logic || '';
+                            }
+                        });
+                    }
+                });
+                 console.log('Data loaded from source.');
+            };
+
+            const loadDataFromLocalStorage = () => {
+                 const savedData = localStorage.getItem(STORAGE_KEY);
+                 if (savedData) {
+                    try {
+                        loadData(JSON.parse(savedData));
+                    } catch(e) {
+                        console.error("Failed to parse mapping data from localStorage", e);
+                    }
+                 }
+            };
+
+            document.querySelectorAll('.editable-cell, .data-drive-input').forEach(element => {
+                element.addEventListener('input', saveData);
+            });
+            
+            document.getElementById('download-json-btn').addEventListener('click', () => {
+                saveData(); // Ensure latest data is captured
+                const dataStr = localStorage.getItem(STORAGE_KEY);
+                const dataBlob = new Blob([dataStr], {type: "application/json"});
+                const url = URL.createObjectURL(dataBlob);
+                const link = document.createElement('a');
+                link.download = 'mapping_data.json';
+                link.href = url;
+                link.click();
+                URL.revokeObjectURL(url);
+            });
+
+            document.getElementById('import-json-input').addEventListener('change', (event) => {
+                const file = event.target.files[0];
+                if (!file) return;
+
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    try {
+                        const importedData = JSON.parse(e.target.result);
+                        loadData(importedData);
+                        saveData(); // Save the newly imported data to localStorage
+                        alert('Data imported successfully!');
+                    } catch (err) {
+                        alert('Error: Invalid JSON file.');
+                        console.error("Failed to import JSON", err);
+                    }
+                };
+                reader.readAsText(file);
+                event.target.value = ''; // Reset input
+            });
+
+            loadDataFromLocalStorage();
+        });
+    </script>
+
+</body>
+
+</html>
+
